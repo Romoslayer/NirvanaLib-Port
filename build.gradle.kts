@@ -378,15 +378,9 @@ dependencies {
     // Match Loot Beams' fzzy_config for 26.3 exactly. This dependency is published in this mod's
     // POM and Loot Beams inherits it, so a different coordinate here would put two fzzy_config mods
     // on Loot Beams' dev classpath. The plain 0.7.7 builds for 26.3 have sliders and scroll bars
-    // that can't be dragged; the fix releases are only on Modrinth, whose Maven omits fzzy's
-    // dependency metadata, so the Kotlin language provider it declares is added explicitly.
+    // that can't be dragged; fix3 is on fzzy's own Maven with its full POM (Kotlin provider included).
     if (minecraft == "26.3") {
-        fzzyString = "maven.modrinth:fzzy-config:0.7.7+fix2+26.3" + (if (loader == "fabric") "" else "+neoforge")
-        if (loader == "fabric") {
-            "net.fabricmc:fabric-language-kotlin:1.13.11+kotlin.2.3.21".runtimeOnly()
-        } else {
-            "dev.nyon:KotlinLangForge:2.14.1-k2.4.20-3.1+neoforge".runtimeOnly()
-        }
+        fzzyString = "me.fzzyhmstrs:fzzy_config:0.7.7+fix3+26.3" + (if (loader == "fabric") "" else "+neoforge")
     }
 
     modstitchModCompileOnly(fzzyString)
