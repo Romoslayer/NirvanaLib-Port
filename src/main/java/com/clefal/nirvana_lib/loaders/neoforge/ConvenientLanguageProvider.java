@@ -16,7 +16,12 @@ public abstract class ConvenientLanguageProvider extends LanguageProvider {
     private static class AccessibleLanguageProvider extends LanguageProvider {
 
         public AccessibleLanguageProvider(PackOutput packOutput, String modid, String locale) {
+            // NeoForge 26.4 takes the mod id from the PackOutput instead of a constructor argument.
+            //? if >=26.4 {
+            /*super(packOutput, locale);
+            *///?} else {
             super(packOutput, modid, locale);
+            //?}
         }
 
         @Override
@@ -30,7 +35,11 @@ public abstract class ConvenientLanguageProvider extends LanguageProvider {
     private final AccessibleLanguageProvider upsideDown;
 
     public ConvenientLanguageProvider(PackOutput output, String modid, String locale) {
+        //? if >=26.4 {
+        /*super(output, locale);
+        *///?} else {
         super(output, modid, locale);
+        //?}
         this.upsideDown = new AccessibleLanguageProvider(output, modid, locale + "_ud");
     }
 

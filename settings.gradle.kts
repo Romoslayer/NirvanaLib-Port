@@ -39,6 +39,7 @@ stonecutter {
             loaders.forEach { version("$name-$it", mcVersion) }
 
         // Configure your targets here!
+        mc("26.4", loaders = listOf("fabric", "neoforge"))
         mc("26.3", loaders = listOf("fabric", "neoforge"))
         mc("26.2", loaders = listOf("fabric", "neoforge"))
         mc("26.1.2", loaders = listOf("neoforge"))

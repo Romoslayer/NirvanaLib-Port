@@ -33,7 +33,7 @@ modstitch {
         "1.21.1" -> 21
         "1.21.4" -> 21
         "1.21.8", "1.21.10", "1.21.11" -> 21
-        "26.1.2", "26.2", "26.3" -> 25
+        "26.1.2", "26.2", "26.3", "26.4" -> 25
         else -> throw IllegalArgumentException("Please store the java version for ${property("deps.minecraft")} in build.gradle.kts!")
     }
 
@@ -79,6 +79,7 @@ modstitch {
                     "26.1.2" -> 84.0
                     "26.2" -> 84.0
                     "26.3" -> 97
+                    "26.4" -> 104
                     else -> throw IllegalArgumentException("Please store the resource pack version for ${property("deps.minecraft")} in build.gradle.kts! https://minecraft.wiki/w/Pack_format")
             }.toString()
             put("pformat", packFormat)
@@ -90,6 +91,7 @@ modstitch {
             put(
                 "pack_format_entry", when (property("deps.minecraft")) {
                     "26.3" -> "\"min_format\": 97, \"max_format\": [97, 1]"
+                    "26.4" -> "\"min_format\": 104, \"max_format\": 104"
                     else -> "\"pack_format\": $packFormat"
                 }
             )
@@ -118,7 +120,7 @@ modstitch {
             // doesn't demand a mod that cannot exist for this Minecraft version.
             put(
                 "common_networking_dependency",
-                if (minecraft == "26.2" || minecraft == "26.3") "" else """
+                if (minecraft in setOf("26.2", "26.3", "26.4")) "" else """
                     [[dependencies.$mid]]
                         modId = "commonnetworking"
                         versionRange = "${property("deps.common_networking")}"
@@ -133,6 +135,7 @@ modstitch {
         // It's not recommended to store the Fabric Loader version in properties.
         // Make sure its up to date.
         fabricLoaderVersion = when (minecraft) {
+            "26.4" -> "0.20.1"
             "26.3" -> "0.19.5"
             "26.2" -> "0.19.3"
             else -> "0.16.10"
@@ -143,7 +146,7 @@ modstitch {
                     runDir = "../../run"
                     ideConfigGenerated(true)
                 }
-                if (minecraft != "26.2" && minecraft != "26.3") {
+                if (minecraft !in setOf("26.2", "26.3", "26.4")) {
                     accessWidenerPath.set(file("../../src/main/resources/${mid}.accesswidener"))
                 }
             }
@@ -184,7 +187,7 @@ modstitch {
         // true, it will automatically be generated.
         addMixinsToModManifest = true
         when (minecraft) {
-            "1.21.10", "1.21.8", "1.21.11", "26.1.2", "26.2", "26.3" -> configs.register("$mid.new_render")
+            "1.21.10", "1.21.8", "1.21.11", "26.1.2", "26.2", "26.3", "26.4" -> configs.register("$mid.new_render")
             else -> configs.register(mid)
         }
 
@@ -210,7 +213,7 @@ stonecutter {
         "forge" to loader.equals("forge"),
         "vanilla" to loader.equals("vanilla"),
         "legacy" to (minecraft == "1.20.1"),
-        "new_pipeline" to ((minecraft == "1.21.10") || (minecraft == "1.21.8") || (minecraft == "1.21.11") || (minecraft == "26.1.2") || (minecraft == "26.2") || (minecraft == "26.3"))
+        "new_pipeline" to ((minecraft == "1.21.10") || (minecraft == "1.21.8") || (minecraft == "1.21.11") || (minecraft == "26.1.2") || (minecraft == "26.2") || (minecraft == "26.3") || (minecraft == "26.4"))
 
     ))
 
@@ -232,7 +235,7 @@ stonecutter {
         replace("renderer.RenderType", "renderer.rendertype.RenderType")
     }
 
-    replacements.string(current.parsed.eq("26.1.2") || current.parsed.eq("26.2") || current.parsed.eq("26.3")) {
+    replacements.string(current.parsed.eq("26.1.2") || current.parsed >= "26.2") {
         replace("net.minecraft.client.gui.GuiGraphics", "net.minecraft.client.gui.GuiGraphicsExtractor")
         replace("GuiGraphics.class", "GuiGraphicsExtractor.class")
         replace("(GuiGraphics guiGraphics)", "(GuiGraphicsExtractor guiGraphics)")
@@ -244,9 +247,26 @@ stonecutter {
     // com.mojang.renderpearl library (OpenGL + Vulkan backends). Only the handful of types this
     // mod touches are remapped here; DefaultVertexFormat/VertexConsumer/RenderSystem stayed put.
     replacements.string(current.parsed >= "26.3") {
-        replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
         replace("com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView")
+    }
+
+    // MC 26.4 moved RenderPipeline and VertexFormat back into com.mojang.blaze3d, so those two
+    // renames only apply to 26.3.
+    replacements.string(current.parsed >= "26.3" && current.parsed < "26.4") {
+        replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
         replace("com.mojang.blaze3d.vertex.VertexFormat", "com.mojang.renderpearl.api.vertex.VertexFormat")
+    }
+
+    // MC 26.4 moved RenderPipelines into its own package and dropped its static pipeline constants.
+    // GUI render states now carry a GuiPipeline handle instead of a RenderPipeline;
+    // GuiPipeline.TEXTURED is the old GUI_TEXTURED (same shader, blend and vertex format).
+    // TextureManager.getTexture() returns a TextureHandle whose accessors lost their "get" prefix.
+    replacements.string(current.parsed >= "26.4") {
+        replace("net.minecraft.client.renderer.RenderPipelines", "net.minecraft.client.renderer.pipeline.RenderPipelines")
+        replace("RenderPipelines.GUI_TEXTURED", "net.minecraft.client.gui.GuiPipeline.TEXTURED")
+        replace("RenderPipeline pipeline,", "net.minecraft.client.gui.GuiPipeline pipeline,")
+        replace(".getTextureView()", ".textureView()")
+        replace(".getSampler()", ".sampler()")
     }
 
     replacements.regex(current.parsed >= "1.21.11") {
@@ -319,6 +339,7 @@ dependencies {
         "26.1.2" -> "26.1"
         "26.2" -> "26.2"
         "26.3" -> "26.3"
+        "26.4" -> "26.4"
         else -> minecraft
     }
     var fzzyString : String = "";
@@ -327,7 +348,7 @@ dependencies {
     // can't resolve under 26.2's no-remap Loom flow anyway (see NetworkUtils.java gating). Unused
     // in source for this target, so just omit the mod dependency entirely rather than pull in a
     // "requires commonnetworking" fabric.mod.json entry the user can never satisfy.
-    if (minecraft != "26.2" && minecraft != "26.3") {
+    if (minecraft !in setOf("26.2", "26.3", "26.4")) {
         "mysticdrew:common-networking-$loader:${property("deps.common_networking") as String}".runtimeOnly()
         modstitchModCompileOnly ("mysticdrew:common-networking-$loader:${property("deps.common_networking") as String}")
     }
@@ -390,11 +411,11 @@ dependencies {
 }
 
 // Loot Beams consumes this library from mavenLocal on the 26.x targets, where no Modrinth build
-// exists yet. Qualify the 26.3 coordinate so publishing it doesn't overwrite the 26.2 artifact
-// that the 26.2 targets still build against. Note the Fabric target produces only a dev-fat jar
-// (the shadow plugin owns its final artifact), so this publishes the NeoForge build, exactly as
-// the 26.2 setup does; a Fabric dev run needs the dev-fat jar dropped into its run/mods folder.
-if (minecraft == "26.3") {
+// exists yet. Qualify the 26.3 and 26.4 coordinates so publishing them doesn't overwrite the 26.2
+// artifact that the 26.2 targets still build against. Note the Fabric target produces only a
+// dev-fat jar (the shadow plugin owns its final artifact), so this publishes the NeoForge build,
+// exactly as the 26.2 setup does; a Fabric dev run needs the dev-fat jar dropped into run/mods.
+if (minecraft == "26.3" || minecraft == "26.4") {
     extensions.configure<PublishingExtension>("publishing") {
         publications.withType<MavenPublication>().configureEach {
             version = "$modv+$minecraft"
