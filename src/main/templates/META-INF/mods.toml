@@ -13,7 +13,7 @@ license = "${mod_license}"
 [[dependencies.${mod_id}]]
     modId = "forge"
     mandatory = true
-    versionRange = "[${target_forge},)"
+    versionRange = "${forge_version_range}"
     ordering = "NONE"
     side = "BOTH"
 
@@ -22,11 +22,5 @@ license = "${mod_license}"
     versionRange = "${target_minecraft}"
     mandatory = true
 
-[[dependencies.${mod_id}]]
-    modId = "fzzy_config"
-    versionRange = "[${fzzy_config_version},)"
-    mandatory = true
-[[dependencies.${mod_id}]]
-    modId = "commonnetworking"
-    versionRange = "${common_networking}"
-    mandatory = true
+${forge_fzzy_config_dependency}
+${common_networking_dependency}

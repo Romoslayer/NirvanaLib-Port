@@ -20,8 +20,10 @@ public class ModUtils {
     public List<String> getModList(){
         ArrayList<String> strings = new ArrayList<>();
 
-        //? if forge {
+        //? if forge && <=1.20.1 {
         /*ModList.get().getMods().forEach(x -> strings.add(x.getModId()));
+        *///?} else if (forge) {
+        /*ModList.getMods().forEach(x -> strings.add(x.getModId()));
         *///?} else if (fabric) {
         /*FabricLoader.getInstance().getAllMods().forEach(x -> strings.add(x.getMetadata().getId()));
         *///?} else if (neoforge) {
@@ -33,8 +35,10 @@ public class ModUtils {
 
 
     public boolean isModLoaded(String modid){
-        //? if forge {
+        //? if forge && <=1.20.1 {
         /*return ModList.get().isLoaded(modid);
+        *///?} else if (forge) {
+        /*return ModList.isLoaded(modid);
         *///?} else if (fabric) {
         /*return FabricLoader.getInstance().isModLoaded(modid);
         *///?} else if (neoforge) {

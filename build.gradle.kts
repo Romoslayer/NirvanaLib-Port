@@ -18,6 +18,7 @@ val loader = when {
     modstitch.isLoom -> "fabric"
     modstitch.isModDevGradleRegular -> "neoforge"
     modstitch.isModDevGradleLegacy -> "forge"
+    modstitch.isForgeGradle -> "forge"
     else -> throw IllegalStateException("Unsupported loader")
 }
 
@@ -90,6 +91,10 @@ modstitch {
             // "Error reading optional pack metadata ... attempting fallback type" on every launch.
             put(
                 "pack_format_entry", when (property("deps.minecraft")) {
+                    // 26.2 already wants min_format/max_format: with only "pack_format" it logs "Pack declares
+                    // support for version newer than 64 (81), but is missing mandatory fields min_format and
+                    // max_format". The jar is both a resource pack (26.2: 88.0) and a data pack (107.1).
+                    "26.2" -> "\"min_format\": 88, \"max_format\": [107, 1]"
                     "26.3" -> "\"min_format\": 97, \"max_format\": [97, 1]"
                     "26.4" -> "\"min_format\": 104, \"max_format\": 104"
                     else -> "\"pack_format\": $packFormat"
@@ -111,10 +116,28 @@ modstitch {
             )
 
             put("target_forge", findProperty("deps.forge") as? String ?: "")
+            // Forge 26.x (ForgeGradle): accept any build of the Forge major made for this Minecraft
+            // version (65 = 26.2, 66 = 26.3, 67 = 26.4) instead of pinning the build compiled against.
+            put(
+                "forge_version_range",
+                if (modstitch.isForgeGradle) "[${(property("deps.forge") as String).substringAfter('-').substringBefore('.')},)"
+                else "[${findProperty("deps.forge") as? String ?: ""},)"
+            )
+            // fzzy_config has no Forge build after 1.20.1, and this library's code never uses it (the
+            // requirement only exists for Loot Beams' benefit on the other loaders).
+            put(
+                "forge_fzzy_config_dependency",
+                if (modstitch.isForgeGradle) "" else """
+                    [[dependencies.$mid]]
+                        modId = "fzzy_config"
+                        versionRange = "[${property("deps.fzzy_config_version")},)"
+                        mandatory = true
+                """.trimIndent()
+            )
 
 
             put("fzzy_config_version", property("deps.fzzy_config_version") as String)
-            put("common_networking", property("deps.common_networking") as String)
+            put("common_networking", findProperty("deps.common_networking") as? String ?: "")
             // common-networking has no 26.2+ build, and the dependencies block above already
             // omits it for those targets. Keep the mod metadata in sync so the NeoForge jar
             // doesn't demand a mod that cannot exist for this Minecraft version.
@@ -123,7 +146,7 @@ modstitch {
                 if (minecraft in setOf("26.2", "26.3", "26.4")) "" else """
                     [[dependencies.$mid]]
                         modId = "commonnetworking"
-                        versionRange = "${property("deps.common_networking")}"
+                        versionRange = "${findProperty("deps.common_networking")}"
                         mandatory = true
                 """.trimIndent()
             )
@@ -182,6 +205,12 @@ modstitch {
 
 
 
+    // ForgeGradle 7 (Forge 26.x)
+    forgegradle {
+        prop("deps.forge") { forgeVersion = it }
+        defaultRuns()
+    }
+
     mixin {
         // You do not need to specify mixins in any mods.json/toml file if this is set to
         // true, it will automatically be generated.
@@ -190,6 +219,7 @@ modstitch {
             "1.21.10", "1.21.8", "1.21.11", "26.1.2", "26.2", "26.3", "26.4" -> configs.register("$mid.new_render")
             else -> configs.register(mid)
         }
+        if (isForgeGradle) configs.register("$mid.forge")
 
 
         // Most of the time you wont ever need loader specific mixins.
@@ -228,6 +258,15 @@ stonecutter {
 
     replacements.string(current.version >= "1.21.10" && loader.equals("fabric")) {
         replace("guiGraphics.peekScissorStack()", "guiGraphics.scissorStack.peek()")
+    }
+
+    // peekScissorStack() is a NeoForge addition. Forge 26.x only has getScissorStack(), which returns a
+    // package-private class, so peek() goes through the ScissorStackAccessor invoker (Forge-only mixin).
+    replacements.string(modstitch.isForgeGradle) {
+        replace(
+            "guiGraphics.peekScissorStack()",
+            "((com.clefal.nirvana_lib.mixin.forge.ScissorStackAccessor) (Object) guiGraphics.getScissorStack()).nirvana_lib\$peek()"
+        )
     }
 
     replacements.string(current.parsed >= "1.21.11") {
@@ -279,6 +318,22 @@ stonecutter {
 
 tasks.named<Copy>("processResources") {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    // Forge 26.x needs neither file (the 26.x code uses no access transformer, like the 26.x Fabric
+    // builds), and Forge would try to apply an access transformer it finds at the default path.
+    if (modstitch.isForgeGradle) {
+        exclude("META-INF/accesstransformer.cfg", "$mid.accesswidener")
+    } else {
+        exclude("$mid.forge.mixins.json")
+    }
+}
+
+// Forge 26.x runs mods as Java modules and already ships org.jspecify as its own module, so a mod jar that
+// also contains org.jspecify.annotations (pulled in through the shaded event bus) fails to load with a
+// split-package ResolutionException. The annotations aren't needed at runtime.
+if (modstitch.isForgeGradle) {
+    tasks.named<Jar>("shadowJar") {
+        exclude("org/jspecify/**")
+    }
 }
 /*
 configurations.named("modstitchShadow"){
@@ -379,12 +434,15 @@ dependencies {
     // POM and Loot Beams inherits it, so a different coordinate here would put two fzzy_config mods
     // on Loot Beams' dev classpath. The plain 0.7.7 builds for 26.3 have sliders and scroll bars
     // that can't be dragged; fix3 is on fzzy's own Maven with its full POM (Kotlin provider included).
-    if (minecraft == "26.3") {
+    if (minecraft == "26.3" && !modstitch.isForgeGradle) {
         fzzyString = "me.fzzyhmstrs:fzzy_config:0.7.7+fix3+26.3" + (if (loader == "fabric") "" else "+neoforge")
     }
 
-    modstitchModCompileOnly(fzzyString)
-    (fzzyString).runtimeOnly()
+    // fzzy_config has no Forge build for 26.x, and nothing in this library's code uses it.
+    if (!modstitch.isForgeGradle) {
+        modstitchModCompileOnly(fzzyString)
+        (fzzyString).runtimeOnly()
+    }
 
     //loader-specified deps
     DependencyConfig.getDependencies(loader, minecraft).forEach { dep ->
@@ -409,10 +467,11 @@ dependencies {
 // artifact that the 26.2 targets still build against. Note the Fabric target produces only a
 // dev-fat jar (the shadow plugin owns its final artifact), so this publishes the NeoForge build,
 // exactly as the 26.2 setup does; a Fabric dev run needs the dev-fat jar dropped into run/mods.
-if (minecraft == "26.3" || minecraft == "26.4") {
+// The Forge 26.x builds are qualified with "-forge" for the same reason (e.g. 2.2.0+26.2-forge).
+if (minecraft == "26.3" || minecraft == "26.4" || modstitch.isForgeGradle) {
     extensions.configure<PublishingExtension>("publishing") {
         publications.withType<MavenPublication>().configureEach {
-            version = "$modv+$minecraft"
+            version = "$modv+$minecraft" + (if (modstitch.isForgeGradle) "-forge" else "")
         }
     }
 }
