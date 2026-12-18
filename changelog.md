@@ -1,4 +1,5 @@
 ### 2.2.0
+add Forge support for Minecraft 26.2, 26.3 and 26.4
 upgrade to 26.1.2
 upgrade stonecutter to 0.9.2
 remove directly reference from Common Network in ModPacket
